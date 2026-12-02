@@ -71,6 +71,32 @@ jobs:
           $v = "${{ needs.version.outputs.version }}"
           ./windows/installer/build.ps1 -Version $v
 
+      # WinHTTP and CNG must be delay-loaded (crates/kalkan-ui/build.rs), so the
+      # tray never maps them. Only warns: dumpbin may be missing or change.
+      - name: Check the delay-load
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = if (Test-Path $vswhere) {
+            & $vswhere -latest -products * -find '**\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          }
+          if (-not $dumpbin) {
+            Write-Output '::warning::dumpbin not found; the delay-load of winhttp.dll and bcrypt.dll was not checked'
+            exit 0
+          }
+          $text = (& $dumpbin /dependents target\release\kalkan-monitor.exe) -join "`n"
+          Write-Output $text
+          # The normal imports come first, then "Image has the following delay load dependencies".
+          $normal = ($text -split 'Image has the following delay load dependencies')[0]
+          $normal = ($normal -split 'Image has the following dependencies')[-1]
+          foreach ($dll in 'winhttp.dll', 'bcrypt.dll') {
+            if ($normal -match [regex]::Escape($dll)) {
+              Write-Output "::warning::$dll is loaded at start, not delay-loaded"
+            }
+          }
+          exit 0
+
       # archive: false uploads the .exe as-is (downloads as the .exe, not a zip).
       - uses: actions/upload-artifact@v7
         with:

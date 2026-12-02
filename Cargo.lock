@@ -2232,9 +2232,12 @@ dependencies = [
  "anyhow",
  "dirs",
  "kalkan-core",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "tray-icon",
+ "windows 0.62.2",
  "winresource",
  "zbus",
 ]

@@ -250,6 +250,27 @@ To build the installer locally: `./windows/installer/build.ps1 -Version 0.1.0`
     host (see [Install (Linux)](#install-linux)); without one, closing the
     window quits and the window opens at login instead of staying hidden.
 
+### Updates (Windows)
+
+Once a day (the first check 5 minutes after the app opens) the tray starts a short-lived
+`kalkan-monitor --update`, which asks GitHub for the latest release. When it is newer, the
+installer is downloaded, its size and **SHA-256** are checked against the release's `digest`, and it
+runs silently; the app closes, updates and reopens in the tray. If the release has no digest it is
+never installed automatically: you are only offered its page.
+
+- **Settings → Updates** has two switches (both on by default): *Check for updates* and *Update
+  automatically*. With the second one off you are asked before each install. *Check now* asks right
+  away and always answers in a message box.
+- Nothing runs between checks: the tray only holds a timer (no extra thread, no TLS); WinHTTP and
+  CNG are loaded by the `--update` process only. A failed check is retried an hour later, up to 3
+  times a day.
+- The installer is **not code-signed**; the SHA-256 protects against a corrupted download, not
+  against a compromised GitHub account.
+- Files in `%APPDATA%\KalkanMonitor`: `update-options.json` (your two switches),
+  `update-state.json` (when GitHub was last asked) and `update.log`.
+- A local build (no `APP_VERSION`) never updates itself. Linux and macOS are updated by installing
+  the new `.deb` / `.dmg`. Versions before the one that introduced this must be updated by hand once.
+
 ### Publishing a release
 
 Releases are automatic: every push to `main` whose Windows, Linux and macOS builds all succeed

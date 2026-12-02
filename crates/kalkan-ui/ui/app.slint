@@ -690,6 +690,15 @@ export component AppWindow inherits Window {
     in property <string> autostart-error: "";
     callback autostart-toggled(bool);
 
+    // ---- updates (Windows installer builds only; see src/update) ----
+    in property <bool> update-supported: false;   // show the card at all
+    in property <bool> update-can-check: false;   // false in a local (dev) build
+    in property <string> app-version: "";
+    in-out property <bool> check-updates: true;
+    in-out property <bool> auto-update: true;
+    callback update-options-changed(bool, bool);  // (check-updates, auto-update)
+    callback check-now();
+
     // The layout is sized explicitly (not through the window's layout info) so
     // that `compact`, which depends on the window width, creates no binding loop.
     HorizontalLayout {
@@ -1056,6 +1065,77 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    if root.update-supported : Rectangle {
+                        background: Palette.surface;
+                        border-radius: 18px;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text { text: "Updates"; color: Palette.ink; font-size: 15px; font-weight: 800; }
+                                Text {
+                                    text: root.update-can-check
+                                        ? "Version " + root.app-version + ". Once a day Kalkan Monitor asks GitHub for a new release and checks its SHA-256 before installing it."
+                                        : "Version " + root.app-version + ". Updates are disabled in a development build.";
+                                    color: Palette.muted; font-size: 13px; font-weight: 500; wrap: word-wrap;
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 16px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    text: "Check for updates";
+                                    color: Palette.ink; font-size: 14px; font-weight: 700;
+                                }
+                                Toggle {
+                                    checked <=> root.check-updates;
+                                    toggled(on) => { root.update-options-changed(on, root.auto-update); }
+                                }
+                            }
+                            if root.check-updates : HorizontalLayout {
+                                spacing: 16px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text { text: "Update automatically"; color: Palette.ink; font-size: 14px; font-weight: 700; }
+                                    Text {
+                                        text: "Installs a new version without asking; the app restarts by itself. When off, you are asked first.";
+                                        color: Palette.muted; font-size: 13px; font-weight: 500; wrap: word-wrap;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Toggle {
+                                        checked <=> root.auto-update;
+                                        toggled(on) => { root.update-options-changed(root.check-updates, on); }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Rectangle {
+                                    width: 120px;
+                                    height: 34px;
+                                    border-radius: 10px;
+                                    background: root.update-can-check ? Palette.accent : Palette.off;
+                                    Text {
+                                        text: "Check now";
+                                        color: #ffffff; font-size: 13px; font-weight: 700;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        enabled: root.update-can-check;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.check-now(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Rectangle {
                         background: Palette.surface;
                         border-radius: 18px;
@@ -1064,7 +1144,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             padding: 22px;
                             spacing: 6px;
-                            Text { text: "Tray"; color: Palette.ink; font-size: 15px; font-weight: 800; }
+                            Text { text: "Tray";color: Palette.ink; font-size: 15px; font-weight: 800; }
                             Text {
                                 text: "Closing the window keeps Kalkan Monitor running in the tray. To quit, right-click the tray icon and choose \"Close monitor\".";
                                 color: Palette.muted; font-size: 13px; font-weight: 500; wrap: word-wrap;

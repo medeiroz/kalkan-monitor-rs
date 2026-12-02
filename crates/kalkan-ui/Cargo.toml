@@ -21,6 +21,8 @@ kalkan-core = { path = "../kalkan-core" }
 slint = { version = "1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "unstable-winit-030"] }
 anyhow.workspace = true
 dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [build-dependencies]
 slint-build = "1.18.1"
@@ -28,6 +30,21 @@ slint-build = "1.18.1"
 # Embeds the app icon in the Windows .exe (Explorer, taskbar, shortcuts).
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+# Auto-update (Windows): WinHTTP for the GitHub query + download, BCrypt (CNG) for
+# the SHA-256 check, a MessageBox for the offer. No networking crate: both DLLs
+# are delay-loaded (build.rs), so the tray process never maps them.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
 
 # System tray. Windows/macOS use the native one. Linux publishes a
 # StatusNotifierItem over D-Bus (`ksni` backend), which needs no GTK or

@@ -251,6 +251,27 @@ Para gerar o instalador localmente: `./windows/installer/build.ps1 -Version 0.1.
     StatusNotifier (ver [Instalar (Linux)](#instalar-linux)); sem um, fechar a
     janela encerra o app e a janela abre no login em vez de ficar escondida.
 
+### Atualizações (Windows)
+
+Uma vez por dia (a primeira consulta 5 minutos depois de abrir o app) a bandeja inicia um
+`kalkan-monitor --update` de vida curta, que pergunta ao GitHub qual é a última release. Se for mais
+nova, o instalador é baixado, o tamanho e o **SHA-256** são conferidos com o `digest` da release e ele
+roda em silêncio; o app fecha, atualiza e reabre na bandeja. Se a release não tiver `digest`, nunca é
+instalada sozinha: só é oferecida a página dela.
+
+- **Ajustes → Updates** tem duas chaves (ambas ligadas por padrão): *Check for updates* e *Update
+  automatically*. Com a segunda desligada, o app pergunta antes de cada instalação. *Check now*
+  consulta na hora e sempre responde com uma caixa de mensagem.
+- Nada roda entre as consultas: a bandeja só guarda um timer (sem thread extra, sem TLS); WinHTTP e
+  CNG são carregados só pelo processo `--update`. Consulta que falha é repetida 1 h depois, até 3
+  vezes por dia.
+- O instalador **não é assinado**; o SHA-256 protege contra download corrompido, não contra uma conta
+  do GitHub comprometida.
+- Arquivos em `%APPDATA%\KalkanMonitor`: `update-options.json` (as duas chaves),
+  `update-state.json` (quando o GitHub foi consultado pela última vez) e `update.log`.
+- Um build local (sem `APP_VERSION`) nunca se atualiza. Linux e macOS atualizam instalando o novo
+  `.deb` / `.dmg`. Quem estiver numa versão anterior a esta precisa atualizar à mão uma vez.
+
 ### Publicar uma versão
 
 As Releases são automáticas: todo push na `main` cujos builds de Windows, Linux e macOS passem

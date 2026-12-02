@@ -77,6 +77,9 @@ Name: "{autodesktop}\Kalkan Monitor"; Filename: "{app}\kalkan-monitor.exe"; Task
 Filename: "{code:PawnIOUninstaller}"; Parameters: "-uninstall -silent"; StatusMsg: "{cm:PawnIOUpdating}"; Flags: runhidden waituntilterminated; Check: PawnIOOutdated
 Filename: "{tmp}\PawnIO_setup.exe"; Parameters: "-install -silent"; StatusMsg: "{cm:PawnIOInstalling}"; Flags: runhidden waituntilterminated; Check: PawnIONeeded
 Filename: "{app}\kalkan-monitor.exe"; Description: "{cm:LaunchProgram,Kalkan Monitor}"; Flags: nowait postinstall skipifsilent
+; An update started by the app itself passes /RELAUNCH=1: it closed the app to
+; replace it, so it opens it again, in the tray, even though the install is silent.
+Filename: "{app}\kalkan-monitor.exe"; Parameters: "--tray"; Flags: nowait; Check: Relaunching
 
 [UninstallRun]
 ; The app may be running hidden in the tray; stop it (and its sensor sidecar)
@@ -88,6 +91,12 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Kalkan Monitor"" /F";
 [Code]
 const
   PawnIOKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO';
+
+{ True when the app's own updater runs this setup (/RELAUNCH=1). }
+function Relaunching: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
 
 var
   PawnIOChecked, PawnIOMissing, PawnIOOld: Boolean;

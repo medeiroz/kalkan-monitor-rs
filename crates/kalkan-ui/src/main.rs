@@ -31,6 +31,7 @@ mod instance;
 mod macos;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod tray;
+mod update;
 mod worker;
 
 slint::include_modules!();
@@ -386,6 +387,13 @@ fn apply_status(ui: &AppWindow, s: &worker::Status) {
 }
 
 fn main() -> anyhow::Result<()> {
+    // `--update` is the short-lived updater the tray starts (not the app): it
+    // must run before the single-instance check and the elevation below.
+    #[cfg(windows)]
+    if let Some(code) = update::run_if_requested() {
+        std::process::exit(code);
+    }
+
     // winit needs this thread to be an STA (OleInitialize) when it creates the
     // window, but sysinfo's WMI access (inside `default_source()`) would
     // initialize COM as MTA first and make that fail. Claim STA up front; the
@@ -489,6 +497,38 @@ fn main() -> anyhow::Result<()> {
             ui.set_autostart(autostart::is_enabled());
         });
     }
+
+    // Updates (Windows installer builds): the options page, and the timer that
+    // starts `--update` once a day (see `update::launcher`). Kept alive until
+    // the event loop ends.
+    #[cfg(windows)]
+    let launcher = {
+        let launcher = update::launcher::Launcher::new();
+        let dir = update::options::app_dir();
+        let opts = update::options::load_options(&dir);
+        let can_check = update::can_check();
+        ui.set_update_supported(true);
+        ui.set_update_can_check(can_check);
+        ui.set_app_version(update::release::version_text(update::release::current()).into());
+        ui.set_check_updates(opts.check_updates);
+        ui.set_auto_update(opts.auto_update);
+        launcher.set_enabled(can_check && opts.check_updates);
+        {
+            let (launcher, dir) = (launcher.clone(), dir.clone());
+            ui.on_update_options_changed(move |check_updates, auto_update| {
+                let opts = update::options::Options { check_updates, auto_update };
+                if let Err(e) = update::options::save_options(&dir, &opts) {
+                    eprintln!("could not save the update options: {e}");
+                }
+                launcher.set_enabled(update::can_check() && check_updates);
+            });
+        }
+        {
+            let launcher = launcher.clone();
+            ui.on_check_now(move || launcher.check_now());
+        }
+        launcher
+    };
 
     // Test shortcut: KALKAN_PAGE=0|1|2|3 opens straight on a screen (default 1, Display).
     if let Ok(p) = std::env::var("KALKAN_PAGE") {
@@ -792,5 +832,7 @@ fn main() -> anyhow::Result<()> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     instance::release();
     let _ = show; // only used by the tray/instance hooks on some platforms
+    #[cfg(windows)]
+    drop(launcher);
     Ok(())
 }

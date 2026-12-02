@@ -17,6 +17,9 @@ Set-Location $root
 $PawnIOVersion = '2.2.0'
 $PawnIOSha256 = '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032'
 
+# A release build knows its version, which turns the auto-updater on
+# (option_env!("APP_VERSION") in crates/kalkan-ui). The default 0.0.0 is a local build.
+if ($Version -ne '0.0.0') { $env:APP_VERSION = $Version } else { Remove-Item Env:APP_VERSION -ErrorAction SilentlyContinue }
 cargo build --release -p kalkan-ui
 if ($LASTEXITCODE) { throw "cargo build failed" }
 
