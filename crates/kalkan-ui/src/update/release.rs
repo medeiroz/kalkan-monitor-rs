@@ -95,6 +95,20 @@ struct AssetDoc {
 /// not `X.Y.Z`, no matching installer asset, or a download URL that is not
 /// exactly `DOWNLOAD_PREFIX + tag + "/" + asset name`.
 pub fn parse_release(json: &[u8]) -> anyhow::Result<Option<Release>> {
+    parse_with(json, &|version| asset_name_for(std::env::consts::OS, version))
+}
+
+/// The file the release workflow publishes for an OS (`std::env::consts::OS`):
+/// the installer on Windows, the `.dmg` on macOS and the `.deb` on Linux.
+pub fn asset_name_for(os: &str, version: Version) -> String {
+    match os {
+        "windows" => format!("KalkanMonitor-Setup-{version}.exe"),
+        "macos" => format!("KalkanMonitor-{version}.dmg"),
+        _ => format!("kalkan-monitor_{version}_amd64.deb"),
+    }
+}
+
+fn parse_with(json: &[u8], asset_name: &dyn Fn(Version) -> String) -> anyhow::Result<Option<Release>> {
     let doc: ReleaseDoc = serde_json::from_slice(json).context("invalid release JSON")?;
     let tag = doc.tag_name.context("release JSON has no tag_name")?;
     if doc.draft || doc.prerelease {
@@ -103,7 +117,7 @@ pub fn parse_release(json: &[u8]) -> anyhow::Result<Option<Release>> {
     let Some(version) = Version::parse(&tag) else {
         return Ok(None);
     };
-    let name = format!("KalkanMonitor-Setup-{version}.exe");
+    let name = asset_name(version);
     let Some(asset) = doc.assets.into_iter().find(|a| a.name == name) else {
         return Ok(None);
     };
@@ -153,8 +167,23 @@ mod tests {
         ]
     }"#;
 
+    /// The Windows document above, whatever OS the tests run on.
     fn parse(json: &str) -> anyhow::Result<Option<Release>> {
-        parse_release(json.as_bytes())
+        parse_with(json.as_bytes(), &|v| asset_name_for("windows", v))
+    }
+
+    #[test]
+    fn each_os_looks_for_the_asset_the_workflow_publishes() {
+        let v = Version(0, 1, 15);
+        assert_eq!(asset_name_for("windows", v), "KalkanMonitor-Setup-0.1.15.exe");
+        assert_eq!(asset_name_for("macos", v), "KalkanMonitor-0.1.15.dmg");
+        assert_eq!(asset_name_for("linux", v), "kalkan-monitor_0.1.15_amd64.deb");
+    }
+
+    #[test]
+    fn the_real_parser_asks_for_this_platforms_asset() {
+        let release = RELEASE.replace("KalkanMonitor-Setup-0.1.15.exe", &asset_name_for(std::env::consts::OS, Version(0, 1, 15)));
+        assert!(parse_release(release.as_bytes()).unwrap().is_some());
     }
 
     #[test]

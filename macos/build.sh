@@ -24,6 +24,9 @@ OUT="target/macos"
 APP="$OUT/Kalkan Monitor.app"
 TARGETS="${KALKAN_MAC_TARGETS:-aarch64-apple-darwin x86_64-apple-darwin}"
 export MACOSX_DEPLOYMENT_TARGET=11.0   # matches LSMinimumSystemVersion in Info.plist.in
+# A release build knows its version, which turns the update notice on
+# (option_env!("APP_VERSION") in crates/kalkan-ui); 0.0.0 is a local build.
+if [ "$VERSION" != "0.0.0" ]; then export APP_VERSION="$VERSION"; else unset APP_VERSION; fi
 
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

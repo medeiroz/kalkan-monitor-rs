@@ -250,7 +250,7 @@ To build the installer locally: `./windows/installer/build.ps1 -Version 0.1.0`
     host (see [Install (Linux)](#install-linux)); without one, closing the
     window quits and the window opens at login instead of staying hidden.
 
-### Updates (Windows)
+### Updates
 
 Once a day (the first check 5 minutes after the app opens) the tray starts a short-lived
 `kalkan-monitor --update`, which asks GitHub for the latest release. When it is newer, the
@@ -268,8 +268,12 @@ never installed automatically: you are only offered its page.
   against a compromised GitHub account.
 - Files in `%APPDATA%\KalkanMonitor`: `update-options.json` (your two switches),
   `update-state.json` (when GitHub was last asked) and `update.log`.
-- A local build (no `APP_VERSION`) never updates itself. Linux and macOS are updated by installing
-  the new `.deb` / `.dmg`. Versions before the one that introduced this must be updated by hand once.
+- **Windows** installs it by itself, as above. **Linux and macOS only tell you**: a `.deb` needs root and
+  a `.dmg` is installed by hand, so the dialog offers *Open release page* (the query uses the system's
+  `curl`; the dialog is `osascript` on macOS and `zenity` or `kdialog` on Linux, or a `notify-send`
+  notification when neither exists). There the *Update automatically* switch is hidden.
+- A local build (no `APP_VERSION`) never checks. Versions before the one that introduced this must be
+  updated by hand once.
 
 ### Publishing a release
 

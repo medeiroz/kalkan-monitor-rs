@@ -690,8 +690,9 @@ export component AppWindow inherits Window {
     in property <string> autostart-error: "";
     callback autostart-toggled(bool);
 
-    // ---- updates (Windows installer builds only; see src/update) ----
+    // ---- updates (see src/update) ----
     in property <bool> update-supported: false;   // show the card at all
+    in property <bool> update-installs: false;    // the app installs it itself (Windows); else it only tells
     in property <bool> update-can-check: false;   // false in a local (dev) build
     in property <string> app-version: "";
     in-out property <bool> check-updates: true;
@@ -1078,7 +1079,9 @@ export component AppWindow inherits Window {
                                 Text { text: "Updates"; color: Palette.ink; font-size: 15px; font-weight: 800; }
                                 Text {
                                     text: root.update-can-check
-                                        ? "Version " + root.app-version + ". Once a day Kalkan Monitor asks GitHub for a new release and checks its SHA-256 before installing it."
+                                        ? "Version " + root.app-version + (root.update-installs
+                                            ? ". Once a day Kalkan Monitor asks GitHub for a new release and checks its SHA-256 before installing it."
+                                            : ". Once a day Kalkan Monitor asks GitHub whether a new release exists and tells you; you download it from the release page.")
                                         : "Version " + root.app-version + ". Updates are disabled in a development build.";
                                     color: Palette.muted; font-size: 13px; font-weight: 500; wrap: word-wrap;
                                 }
@@ -1096,7 +1099,7 @@ export component AppWindow inherits Window {
                                     toggled(on) => { root.update-options-changed(on, root.auto-update); }
                                 }
                             }
-                            if root.check-updates : HorizontalLayout {
+                            if root.check-updates && root.update-installs : HorizontalLayout {
                                 spacing: 16px;
                                 VerticalLayout {
                                     horizontal-stretch: 1;

@@ -1,26 +1,34 @@
-//! Auto-update from GitHub releases (Windows installer only).
+//! Updates from GitHub releases.
 //!
 //! The tray process only owns a timer (`launcher`). When it fires it starts a
 //! short-lived `kalkan-monitor --update`, which asks GitHub for the latest
-//! release, checks the SHA-256 of the installer and runs it silently (or asks
-//! first, depending on the options). WinHTTP and CNG are loaded by that process
-//! only (delay-load, see build.rs). Same design as mchose-v9-pro-audio-switcher.
+//! release. What happens next depends on the platform:
 //!
-//! The pure parts (`release`, `schedule`, `options`) build everywhere; the rest
-//! is Windows-only.
-
-#![cfg_attr(not(windows), allow(dead_code))]
+//! - **Windows**: checks the SHA-256 of the installer and runs it silently (or
+//!   asks first, depending on the options). WinHTTP and CNG are loaded by that
+//!   process only (delay-load, see build.rs). Same design as
+//!   mchose-v9-pro-audio-switcher.
+//! - **Linux and macOS**: there is no installer to run (a `.deb` needs root, a
+//!   `.dmg` is dragged by hand), so it only *tells* the person and offers to
+//!   open the release page. The query goes through the system's `curl` and the
+//!   dialogs come from `osascript` / `zenity` / `kdialog` (`http_curl`,
+//!   `popup_unix`): no TLS stack and no extra crate.
 
 #[cfg(windows)]
 mod hash;
 #[cfg(windows)]
 mod http;
+#[cfg(not(windows))]
+#[path = "http_curl.rs"]
+mod http;
 #[cfg(windows)]
 mod install;
-#[cfg(windows)]
 pub mod launcher;
 pub mod options;
 #[cfg(windows)]
+mod popup;
+#[cfg(not(windows))]
+#[path = "popup_unix.rs"]
 mod popup;
 pub mod release;
 pub mod schedule;
@@ -39,11 +47,15 @@ fn current_version() -> (Option<release::Version>, bool) {
     (release::current(), false)
 }
 
-/// Whether this build can look for updates: a Windows release build (it knows
-/// its version), or a debug build told one through `KALKAN_UPDATE_CURRENT`.
+/// Whether this build can look for updates: a release build (it knows its
+/// version), or a debug build told one through `KALKAN_UPDATE_CURRENT`.
 pub fn can_check() -> bool {
-    cfg!(windows) && current_version().0.is_some()
+    current_version().0.is_some()
 }
+
+/// Whether a new release can be installed by the program itself (the Windows
+/// installer); elsewhere it only tells the person.
+pub const INSTALLS: bool = cfg!(windows);
 
 /// Appends a line to `update.log` next to the settings. Best effort: the log
 /// never fails an update, and it restarts when it passes 64 KiB.
@@ -60,35 +72,39 @@ pub fn log_line(text: &str) {
     }
 }
 
-#[cfg(windows)]
 pub use process::run_if_requested;
 
-#[cfg(windows)]
 mod process {
     use anyhow::Result;
-    use windows::core::w;
-    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
-    use windows::Win32::System::Threading::CreateMutexW;
 
     use super::options::{self, Options};
     use super::release::{parse_release, Release, Version, RELEASE_API};
     use super::schedule::{unix_now, State};
-    use super::{can_check, current_version, http, install, log_line, popup, EXIT_RETRY};
+    #[cfg(windows)]
+    use super::install;
+    use super::{can_check, current_version, http, log_line, popup, EXIT_RETRY};
 
     /// The largest release document we read; a real one is a few KiB.
     const MAX_RELEASE_JSON: usize = 1024 * 1024;
 
     /// Held while an `--update` runs, so two never run at once.
-    struct Claim(HANDLE);
+    #[cfg(windows)]
+    struct Claim(windows::Win32::Foundation::HANDLE);
 
+    #[cfg(windows)]
     impl Drop for Claim {
         fn drop(&mut self) {
             // SAFETY: closed once, here.
-            let _ = unsafe { CloseHandle(self.0) };
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
         }
     }
 
+    #[cfg(windows)]
     fn claim() -> Option<Claim> {
+        use windows::core::w;
+        use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+        use windows::Win32::System::Threading::CreateMutexW;
+
         // SAFETY: constant name; default security; initially owned.
         let handle = unsafe { CreateMutexW(None, true, w!("Local\\KalkanMonitor.Update")) }.ok()?;
         // SAFETY: reads the thread's last error right after the call above.
@@ -98,6 +114,26 @@ mod process {
             return None;
         }
         Some(Claim(handle))
+    }
+
+    /// Held while an `--update` runs: an advisory lock on `update.lock`, which
+    /// the system drops when the process ends, so it is never left stale.
+    #[cfg(not(windows))]
+    struct Claim(#[allow(dead_code)] std::fs::File);
+
+    #[cfg(not(windows))]
+    fn claim() -> Option<Claim> {
+        use std::fs::{self, OpenOptions, TryLockError};
+
+        let dir = options::app_dir();
+        let _ = fs::create_dir_all(&dir);
+        let file = OpenOptions::new().create(true).append(true).open(dir.join("update.lock")).ok()?;
+        match file.try_lock() {
+            Ok(()) => Some(Claim(file)),
+            Err(TryLockError::WouldBlock) => None,
+            // A file system without locks: better to go on than never update.
+            Err(TryLockError::Error(_)) => Some(Claim(file)),
+        }
     }
 
     /// Whether to ask GitHub now: only a build that knows its version, with
@@ -164,6 +200,7 @@ mod process {
             return Ok(0);
         };
         let dir = options::app_dir();
+        #[cfg(windows)]
         install::clean_leftovers(&std::env::temp_dir());
 
         let opts = options::load_options(&dir);
@@ -207,6 +244,7 @@ mod process {
             return Ok(0);
         };
         let dir = options::app_dir();
+        #[cfg(windows)]
         install::clean_leftovers(&std::env::temp_dir());
         log_line("checking for updates (manual)");
         let mut state = options::load_state(&dir);
@@ -240,8 +278,10 @@ mod process {
         };
         log_line(&format!("found version {}", release.version));
 
-        // Without a checksum nothing is installed unattended: the popup then
-        // offers only the release page. A forced debug run only ever shows it.
+        // Windows only: without a checksum nothing is installed unattended, the
+        // popup then offers only the release page. A forced debug run only ever
+        // shows it. Elsewhere there is nothing to install, only to tell.
+        #[cfg(windows)]
         if !forced && opts.check_updates && opts.auto_update && release.sha256.is_some() {
             log_line(&format!("downloading {}", release.url));
             install::install(&release)?;
@@ -249,6 +289,8 @@ mod process {
             record_check(dir, state, !forced, now);
             return Ok(());
         }
+        #[cfg(not(windows))]
+        let _ = opts;
 
         record_check(dir, state, !forced, now);
         offer(&release, current)
@@ -257,6 +299,7 @@ mod process {
     /// Shows the offer and acts on the answer.
     fn offer(release: &Release, current: Version) -> Result<()> {
         match popup::offer(release, current) {
+            #[cfg(windows)]
             popup::Offer::Install => {
                 log_line(&format!("downloading {}", release.url));
                 install::install(release).inspect_err(|e| {

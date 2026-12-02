@@ -251,7 +251,7 @@ Para gerar o instalador localmente: `./windows/installer/build.ps1 -Version 0.1.
     StatusNotifier (ver [Instalar (Linux)](#instalar-linux)); sem um, fechar a
     janela encerra o app e a janela abre no login em vez de ficar escondida.
 
-### Atualizações (Windows)
+### Atualizações
 
 Uma vez por dia (a primeira consulta 5 minutos depois de abrir o app) a bandeja inicia um
 `kalkan-monitor --update` de vida curta, que pergunta ao GitHub qual é a última release. Se for mais
@@ -269,8 +269,12 @@ instalada sozinha: só é oferecida a página dela.
   do GitHub comprometida.
 - Arquivos em `%APPDATA%\KalkanMonitor`: `update-options.json` (as duas chaves),
   `update-state.json` (quando o GitHub foi consultado pela última vez) e `update.log`.
-- Um build local (sem `APP_VERSION`) nunca se atualiza. Linux e macOS atualizam instalando o novo
-  `.deb` / `.dmg`. Quem estiver numa versão anterior a esta precisa atualizar à mão uma vez.
+- **O Windows** instala sozinho, como acima. **Linux e macOS só avisam**: o `.deb` pede root e o `.dmg`
+  é instalado à mão, então o diálogo oferece *Open release page* (a consulta usa o `curl` do sistema; o
+  diálogo é `osascript` no macOS e `zenity` ou `kdialog` no Linux, ou uma notificação `notify-send`
+  se nenhum existir). Lá a chave *Update automatically* fica escondida.
+- Um build local (sem `APP_VERSION`) nunca consulta. Quem estiver numa versão anterior a esta precisa
+  atualizar à mão uma vez.
 
 ### Publicar uma versão
 

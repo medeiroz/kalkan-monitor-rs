@@ -122,6 +122,9 @@ jobs:
 
       # Packaging is configured in [package.metadata.deb] of crates/kalkan-ui/Cargo.toml.
       - name: Build the .deb
+        env:
+          # A release build knows its version, which turns the update notice on.
+          APP_VERSION: ${{ needs.version.outputs.version }}
         run: |
           v="${{ needs.version.outputs.version }}"
           cargo deb -p kalkan-ui --deb-version "$v"

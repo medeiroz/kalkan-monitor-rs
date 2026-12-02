@@ -389,7 +389,6 @@ fn apply_status(ui: &AppWindow, s: &worker::Status) {
 fn main() -> anyhow::Result<()> {
     // `--update` is the short-lived updater the tray starts (not the app): it
     // must run before the single-instance check and the elevation below.
-    #[cfg(windows)]
     if let Some(code) = update::run_if_requested() {
         std::process::exit(code);
     }
@@ -498,16 +497,16 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Updates (Windows installer builds): the options page, and the timer that
+    // Updates: the options page, and the timer that
     // starts `--update` once a day (see `update::launcher`). Kept alive until
     // the event loop ends.
-    #[cfg(windows)]
     let launcher = {
         let launcher = update::launcher::Launcher::new();
         let dir = update::options::app_dir();
         let opts = update::options::load_options(&dir);
         let can_check = update::can_check();
         ui.set_update_supported(true);
+        ui.set_update_installs(update::INSTALLS);
         ui.set_update_can_check(can_check);
         ui.set_app_version(update::release::version_text(update::release::current()).into());
         ui.set_check_updates(opts.check_updates);
@@ -832,7 +831,6 @@ fn main() -> anyhow::Result<()> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     instance::release();
     let _ = show; // only used by the tray/instance hooks on some platforms
-    #[cfg(windows)]
     drop(launcher);
     Ok(())
 }

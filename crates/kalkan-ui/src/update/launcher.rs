@@ -4,8 +4,7 @@
 //! loop is already there), and a second one runs only while a child does.
 
 use std::cell::{Cell, RefCell};
-use std::os::windows::process::CommandExt;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -27,8 +26,6 @@ pub const PERIOD: Duration = Duration::from_secs(schedule::DAY + PERIOD_MARGIN);
 pub const RETRY: Duration = Duration::from_secs(60 * 60);
 /// How often a running child is looked at (only while there is one).
 const WATCH: Duration = Duration::from_secs(3);
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The delay before trying again, for the exit code of `--update` (`None`
 /// when it gave none): only `EXIT_RETRY` asks for one.
@@ -66,12 +63,17 @@ impl Launcher {
         self.enabled.set(on);
     }
 
-    /// The window's "Check now": a manual check that answers in a message box.
-    /// Not tracked: it never asks for a retry, and a second one finds the
-    /// `--update` mutex taken and says so.
+    /// The window's "Check now": a manual check that answers in a dialog. Not
+    /// tracked: it never asks for a retry, and a second one finds the `--update`
+    /// lock taken and says so. A short-lived thread reaps it (no zombie on Unix).
     pub fn check_now(&self) {
-        if let Err(e) = spawn(&["--update", "--now"]) {
-            log_line(&format!("could not start the update check: {e}"));
+        match spawn(&["--update", "--now"]) {
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+            }
+            Err(e) => log_line(&format!("could not start the update check: {e}")),
         }
     }
 
@@ -135,7 +137,15 @@ impl Launcher {
 }
 
 fn spawn(args: &[&str]) -> std::io::Result<Child> {
-    Command::new(std::env::current_exe()?).args(args).creation_flags(CREATE_NO_WINDOW).spawn()
+    let mut command = Command::new(std::env::current_exe()?);
+    command.args(args).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command.spawn()
 }
 
 #[cfg(test)]
